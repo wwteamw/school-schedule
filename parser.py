@@ -290,6 +290,7 @@ def download_recent_pdfs(existing_days: dict) -> list[tuple[str, str]]:
             already_saved = (
                 sec_date_key in existing_days
                 and existing_days[sec_date_key].get("source_file") == sec_cand["name"]
+                and existing_days[sec_date_key].get("parser_version") == PARSER_VERSION
             )
             if not already_saved:
                 try:
@@ -319,6 +320,68 @@ def split_subject_and_room(upper_items: list) -> tuple[str, str]:
     if ROOM_RE.match(texts[0]):
         return " ".join(texts[1:]), texts[0]
     return texts[0], " ".join(texts[1:])
+
+
+PARSER_VERSION = 2
+
+TEACHER_RE = re.compile(r"^[А-ЯЁ][А-ЯЁа-яё\-]+[\s.]+[А-ЯЁ]\.?\s*(?:[А-ЯЁ]\.?)?$")
+
+
+def split_upper_and_teacher(items: list) -> tuple[list, list]:
+    """Делит содержимое ячейки на «предмет + кабинет» (верхняя строка) и «учитель» (нижняя).
+
+    Положение строк определяем по их взаимному расположению внутри ячейки, а не по
+    координате номера урока: у разных версий PDF номер стоит на разной высоте.
+    """
+    if not items:
+        return [], []
+    lines = []  # [y, [items]]
+    for it in sorted(items, key=lambda s: (-s[1], s[0])):
+        if lines and abs(lines[-1][0] - it[1]) <= 2.0:
+            lines[-1][1].append(it)
+        else:
+            lines.append([it[1], [it]])
+    if len(lines) >= 2:
+        upper = [it for _, line in lines[:-1] for it in line]
+        return upper, lines[-1][1]
+    only = lines[0][1]
+    if all(TEACHER_RE.match(it[3].strip()) for it in only):
+        return [], only
+    return only, []
+
+
+def detect_row_shift(lesson_nums: list, cell_ys: list, y_top: float) -> float:
+    """Находит, на сколько выше номера урока начинается его строка.
+
+    Границы строк идут через равные промежутки (по номерам уроков), смещение подбираем так,
+    чтобы ни одна строка текста не лежала на границе и не оставалась вне строк.
+    """
+    ys = [n[1] for n in lesson_nums]
+    if len(ys) >= 2:
+        pitch = statistics.median(ys[i] - ys[i + 1] for i in range(len(ys) - 1))
+    else:
+        pitch = 16.56
+    last = ys[-1]
+    items = [y for y in cell_ys if y >= last - 14.0 and y < y_top]
+    best_s, best_margin = 4.5, -1.0
+    s = -4.0
+    while s <= 24.0:
+        tops = [y + s for y in ys]
+        bottom = tops[-1] - pitch
+        # первая строка не может начинаться выше заголовка с названиями классов
+        ok = tops[0] <= y_top + 1.0
+        margin = 99.0
+        for y in (items if ok else []):
+            if y > tops[0] or y <= bottom:
+                ok = False
+                break
+            d = min(abs(y - t) for t in tops + [bottom])
+            margin = min(margin, d)
+        if ok and margin > best_margin:
+            best_s, best_margin = s, margin
+        s += 0.25
+    return best_s
+
 
 
 def parse_coordinates(pdf_path: str) -> tuple[dict, dict]:
@@ -360,7 +423,10 @@ def parse_coordinates(pdf_path: str) -> tuple[dict, dict]:
 
         for b_idx, by in enumerate(band_ys):
             y_top = by - 1.0
-            y_bottom = (band_ys[b_idx + 1] + 8.0) if b_idx + 1 < len(band_ys) else 0.0
+            # Номера уроков ищем до заголовка следующего блока классов (у разных версий PDF они стоят на разной высоте),
+            # а текст ячеек — только выше строки учителя последнего урока (она на ~1 строку выше заголовка следующего блока)
+            y_bottom = (band_ys[b_idx + 1] - 3.0) if b_idx + 1 < len(band_ys) else 0.0
+            y_stop = (band_ys[b_idx + 1] + 4.0) if b_idx + 1 < len(band_ys) else 0.0
 
             band_headers = sorted([s for s in ch if abs(s[1] - by) <= 6], key=lambda s: s[0])
             dedup_headers = []
@@ -386,33 +452,39 @@ def parse_coordinates(pdf_path: str) -> tuple[dict, dict]:
 
             lesson_nums = [s for s in strings if s[0] < left_num_limit and y_bottom < s[1] < y_top and num_re.match(s[3])]
             lesson_nums.sort(key=lambda x: -x[1])
+            if not lesson_nums:
+                continue
 
-            for ln_idx, ln in enumerate(lesson_nums):
+            cell_all = [s for s in strings if s[0] >= left_num_limit and y_stop < s[1] < y_top]
+            shift = detect_row_shift(lesson_nums, [s[1] for s in cell_all], y_top)
+            ys = [n[1] for n in lesson_nums]
+            pitch = statistics.median(ys[i] - ys[i + 1] for i in range(len(ys) - 1)) if len(ys) >= 2 else 16.56
+            tops = [y + shift for y in ys]
+            bottoms = tops[1:] + [tops[-1] - pitch]
+
+            for ln, row_top, row_bot in zip(lesson_nums, tops, bottoms):
                 num = int(ln[3])
-                row_top = ln[1] + 4.5
-                row_bot = (lesson_nums[ln_idx + 1][1] + 4.5) if ln_idx + 1 < len(lesson_nums) else (ln[1] - 14.0)
-                row_items = [s for s in strings if s[0] >= left_num_limit and row_bot <= s[1] <= row_top]
+                row_items = [s for s in cell_all if row_bot < s[1] <= row_top]
 
                 for cls_name, c_start, c_mid, c_end in columns:
                     cell_items = [s for s in row_items if c_start - 1.5 <= s[0] < c_end - 1.5]
                     if not cell_items:
                         continue
 
-                    upper = [s for s in cell_items if s[1] >= ln[1] - 4.0]
-                    lower = [s for s in cell_items if s[1] < ln[1] - 4.0]
                     is_split = any(c_mid - 2.5 <= s[0] <= c_mid + 6.5 for s in cell_items)
 
                     if is_split:
                         subgroups = []
                         parts_txt = []
                         for sg_idx, (sg_s, sg_e) in enumerate([(c_start - 1.5, c_mid - 1.5), (c_mid - 1.5, c_end - 1.5)], 1):
-                            sg_up = [s for s in upper if sg_s <= s[0] < sg_e]
-                            sg_lo = sorted([s for s in lower if sg_s <= s[0] < sg_e], key=lambda x: x[0])
-                            if sg_up or sg_lo:
-                                subj, room = split_subject_and_room(sg_up)
-                                teacher = re.sub(r"\s+", " ", " ".join(x[3] for x in sg_lo)).strip()
-                                subgroups.append({"group": sg_idx, "subject": subj, "room": room, "teacher": teacher})
-                                parts_txt.append(f"{sg_idx} гр: {subj} ({room}) — {teacher}".strip())
+                            sg_items = [s for s in cell_items if sg_s <= s[0] < sg_e]
+                            if not sg_items:
+                                continue
+                            sg_up, sg_lo = split_upper_and_teacher(sg_items)
+                            subj, room = split_subject_and_room(sg_up)
+                            teacher = re.sub(r"\s+", " ", " ".join(x[3] for x in sorted(sg_lo, key=lambda x: x[0]))).strip()
+                            subgroups.append({"group": sg_idx, "subject": subj, "room": room, "teacher": teacher})
+                            parts_txt.append(f"{sg_idx} гр: {subj} ({room}) — {teacher}".strip())
                         if subgroups:
                             schedule[cls_name].append({
                                 "lesson": num,
@@ -421,6 +493,7 @@ def parse_coordinates(pdf_path: str) -> tuple[dict, dict]:
                                 "subgroups": subgroups,
                             })
                     else:
+                        upper, lower = split_upper_and_teacher(cell_items)
                         subj, room = split_subject_and_room(upper)
                         lo_s = sorted(lower, key=lambda x: x[0])
                         teacher = re.sub(r"\s+", " ", " ".join(x[3] for x in lo_s)).strip()
@@ -495,6 +568,7 @@ def parse_single_pdf_entry(pdf_path: str, source_name: str, now_str: str) -> dic
     return {
         "updated_at": now_str,
         "source_file": source_name,
+        "parser_version": PARSER_VERSION,
         "meta": meta,
         "classes": sorted_classes,
     }

@@ -38,9 +38,20 @@
           theme = 'light';
         }
       } catch (_) {}
+      var ny = false;
+      try {
+        var savedNy = localStorage.getItem('ui_ny');
+        if (savedNy === 'on' || savedNy === 'off') {
+          ny = savedNy === 'on';
+        } else {
+          var now = new Date();
+          ny = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 14);
+        }
+      } catch (_) {}
       document.documentElement.setAttribute('data-theme', theme);
+      if (ny) document.documentElement.setAttribute('data-ny', 'on');
       var meta = document.getElementById('metaThemeColor');
-      if (meta) meta.setAttribute('content', theme === 'light' ? '#f1f5f9' : '#0b0f19');
+      if (meta) meta.setAttribute('content', ny ? (theme === 'light' ? '#f3f7fb' : '#0a1420') : (theme === 'light' ? '#f1f5f9' : '#0b0f19'));
     })();
   </script>
   <style>
@@ -1305,9 +1316,135 @@
       .divider-note { padding-left: 8px; }
       .btw-nav-btn { font-size: 12px; padding: 8px 5px; }
     }
+  
+    /* ===== Новогодняя тема (накладывается на тёмную/светлую) ===== */
+    html[data-ny="on"][data-theme="dark"] {
+      --bg: #0a1420;
+      --surface: #101d2e;
+      --surface-2: #17283d;
+      --track: #0c1827;
+      --tab-active: #1e3550;
+      --border: rgba(186, 230, 253, 0.16);
+      --border-strong: rgba(186, 230, 253, 0.3);
+      --accent: #ef4f5a;
+      --accent-soft: rgba(239, 79, 90, 0.17);
+    }
+    html[data-ny="on"][data-theme="light"] {
+      --bg: #f3f7fb;
+      --surface: #ffffff;
+      --surface-2: #f6faff;
+      --track: #e3ecf5;
+      --border: #d5e2ee;
+      --border-strong: #bccfe0;
+      --accent: #c8202f;
+      --accent-soft: rgba(200, 32, 47, 0.1);
+    }
+    html[data-ny="on"] body {
+      background-repeat: no-repeat;
+      background-image:
+        radial-gradient(760px 300px at 50% -140px, rgba(239, 79, 90, 0.16), transparent 70%),
+        radial-gradient(620px 260px at 100% 0, rgba(34, 197, 94, 0.1), transparent 70%);
+      padding-top: calc(26px + env(safe-area-inset-top, 0px));
+    }
+    html[data-ny="on"][data-theme="light"] body {
+      background-image:
+        radial-gradient(760px 300px at 50% -140px, rgba(200, 32, 47, 0.08), transparent 70%),
+        radial-gradient(620px 260px at 100% 0, rgba(22, 163, 74, 0.07), transparent 70%);
+    }
+    html[data-ny="on"] #nyBtn {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .ny-chip {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      color: #fbbf24;
+      white-space: nowrap;
+    }
+    html[data-ny="on"] .ny-chip { display: inline-flex; }
+    html[data-ny="on"][data-theme="light"] .ny-chip {
+      background: rgba(217, 119, 6, 0.1);
+      border-color: rgba(217, 119, 6, 0.34);
+      color: #b45309;
+    }
+
+    /* Гирлянда */
+    .ny-garland {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: calc(20px + env(safe-area-inset-top, 0px));
+      z-index: 60;
+      pointer-events: none;
+    }
+    html[data-ny="on"] .ny-garland { display: block; }
+    .ny-garland i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: env(safe-area-inset-top, 0px);
+      height: 20px;
+      background-repeat: repeat-x;
+    }
+    .ny-garland .wire {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14'%3E%3Cpath d='M0 3 Q24 11 48 3' fill='none' stroke='%2364748b' stroke-width='1.3'/%3E%3C/svg%3E");
+      background-size: 48px 14px;
+    }
+    .ny-garland .bulbs-a {
+      background-size: 192px 20px;
+      background-image:
+        radial-gradient(circle at 24px 11px, #ff5a5f 0 3px, rgba(255, 90, 95, 0.38) 3.2px, transparent 8px),
+        radial-gradient(circle at 120px 11px, #4ade80 0 3px, rgba(74, 222, 128, 0.38) 3.2px, transparent 8px);
+      animation: nyTwinkleA 1.7s ease-in-out infinite alternate;
+    }
+    .ny-garland .bulbs-b {
+      background-size: 192px 20px;
+      background-image:
+        radial-gradient(circle at 72px 11px, #fbbf24 0 3px, rgba(251, 191, 36, 0.4) 3.2px, transparent 8px),
+        radial-gradient(circle at 168px 11px, #60a5fa 0 3px, rgba(96, 165, 250, 0.4) 3.2px, transparent 8px);
+      animation: nyTwinkleB 1.7s ease-in-out infinite alternate;
+    }
+    @keyframes nyTwinkleA { from { opacity: 1; } to { opacity: 0.42; } }
+    @keyframes nyTwinkleB { from { opacity: 0.42; } to { opacity: 1; } }
+
+    /* Снег */
+    #snowCanvas {
+      display: none;
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+    }
+    html[data-ny="on"] #snowCanvas { display: block; }
+
+    /* С кнопкой темы в шапке стало на одну иконку больше — уплотняем её на узких экранах */
+    @media (max-width: 430px) {
+      h1 { font-size: 18px; }
+      .top-actions { gap: 5px; }
+      .top-btn { min-width: 34px; padding: 0 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ny-garland .bulbs-a, .ny-garland .bulbs-b { animation: none; }
+    }
   </style>
 </head>
 <body>
+  <div class="ny-garland" aria-hidden="true"><i class="wire"></i><i class="bulbs-a"></i><i class="bulbs-b"></i></div>
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
   <noscript><div><img src="https://mc.yandex.ru/watch/114629505" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
   <div class="wrap">
     <header class="topbar">
@@ -1315,6 +1452,7 @@
         <h1 id="title">Расписание</h1>
         <div class="sub-meta">
           <span id="meta">Загрузка...</span>
+          <span class="ny-chip" id="nyChip"></span>
           <a class="creator-chip" id="creatorLink" href="https://t.me/cryforsex" target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.94 4.66a1.5 1.5 0 0 0-1.64-.28L2.93 11.45a1.42 1.42 0 0 0 .09 2.67l4.46 1.52 1.72 5.28a1.3 1.3 0 0 0 2.18.5l2.58-2.49 4.56 3.35a1.52 1.52 0 0 0 2.38-.93l2.44-15.17a1.5 1.5 0 0 0-1.4-1.52Zm-3.2 3.19-8.18 7.39a.75.75 0 0 0-.23.43l-.55 2.77-.98-3.02a.75.75 0 0 1 .27-.84l9.38-6.97a.25.25 0 0 1 .29.24Z"/></svg>
             <span>creator: <b>@cryforsex</b></span>
@@ -1324,6 +1462,7 @@
       <div class="top-actions">
         <button class="top-btn icon-only accent" id="installBtn" type="button" style="display:none" title="Установить приложение">📲</button>
         <a class="top-btn" href="./latest.pdf" target="_blank" title="Оригинал PDF">PDF</a>
+        <button class="top-btn icon-only" id="nyBtn" type="button" aria-label="Новогодняя тема" aria-pressed="false" title="Новогодняя тема">🎄</button>
         <button class="top-btn icon-only" id="themeBtn" type="button" aria-label="Сменить тему" title="Сменить тему"></button>
       </div>
     </header>
@@ -1519,6 +1658,8 @@
       installClose: document.getElementById('installClose'),
       daySwitcher: document.getElementById('daySwitcher'),
       themeBtn: document.getElementById('themeBtn'),
+      nyBtn: document.getElementById('nyBtn'),
+      nyChip: document.getElementById('nyChip'),
       tabClass: document.getElementById('tabClass'),
       tabTeacher: document.getElementById('tabTeacher'),
       tabBtw: document.getElementById('tabBtw'),
@@ -1688,7 +1829,8 @@
 
     function applyTheme(themeName) {
       const isLight = themeName === 'light';
-      const bgHex = isLight ? '#f1f5f9' : '#0b0f19';
+      const nyOn = document.documentElement.getAttribute('data-ny') === 'on';
+      const bgHex = isLight ? (nyOn ? '#f3f7fb' : '#f1f5f9') : (nyOn ? '#0a1420' : '#0b0f19');
       document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
       els.themeBtn.innerHTML = isLight ? ICON_MOON : ICON_SUN;
       els.themeBtn.title = isLight ? 'Включить тёмную тему' : 'Включить светлую тему';
@@ -1715,6 +1857,119 @@
       safeSet('ui_theme', next);
       applyTheme(next);
       showToast(next === 'light' ? 'Светлая тема' : 'Тёмная тема');
+    });
+
+    // ===== Новогодняя тема =====
+    const snow = (function () {
+      const canvas = document.getElementById('snowCanvas');
+      if (!canvas || !canvas.getContext) return { start() {}, stop() {} };
+      const ctx = canvas.getContext('2d');
+      const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      let flakes = [], raf = 0, w = 0, h = 0, running = false;
+
+      function make(initial) {
+        return {
+          x: Math.random() * w,
+          y: initial ? Math.random() * h : -6,
+          r: 1 + Math.random() * 2.3,
+          vy: 0.35 + Math.random() * 0.85,
+          vx: (Math.random() - 0.5) * 0.25,
+          ph: Math.random() * 6.283,
+          sw: 0.3 + Math.random() * 0.7
+        };
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const n = Math.round(Math.min(90, Math.max(26, (w * h) / 17000)));
+        while (flakes.length < n) flakes.push(make(true));
+        flakes.length = n;
+      }
+
+      function frame(t) {
+        ctx.clearRect(0, 0, w, h);
+        const light = document.documentElement.getAttribute('data-theme') === 'light';
+        ctx.fillStyle = light ? 'rgba(110, 145, 190, 0.6)' : 'rgba(255, 255, 255, 0.82)';
+        ctx.beginPath();
+        for (const f of flakes) {
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(t / 1000 * f.sw + f.ph) * 0.35;
+          if (f.y > h + 6) { f.y = -6; f.x = Math.random() * w; }
+          if (f.x > w + 6) f.x = -6;
+          if (f.x < -6) f.x = w + 6;
+          ctx.moveTo(f.x + f.r, f.y);
+          ctx.arc(f.x, f.y, f.r, 0, 6.283);
+        }
+        ctx.fill();
+        raf = requestAnimationFrame(frame);
+      }
+
+      function start() {
+        if (running || reduce) return;
+        running = true;
+        resize();
+        raf = requestAnimationFrame(frame);
+      }
+
+      function stop() {
+        running = false;
+        cancelAnimationFrame(raf);
+        ctx.clearRect(0, 0, w, h);
+      }
+
+      window.addEventListener('resize', () => { if (running) resize(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          cancelAnimationFrame(raf);
+        } else if (running) {
+          raf = requestAnimationFrame(frame);
+        }
+      });
+      return { start, stop };
+    })();
+
+    function nyCountdownText() {
+      const now = new Date();
+      const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+      if (m === 0 && d <= 14) return '🎄 С Новым ' + y + ' годом!';
+      if (m === 11 && d === 31) return '🎆 Сегодня Новый год!';
+      const days = Math.round((new Date(y + 1, 0, 1) - new Date(y, m, d)) / 86400000);
+      const mod10 = days % 10, mod100 = days % 100;
+      const word = (mod10 === 1 && mod100 !== 11) ? 'день'
+        : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) ? 'дня' : 'дней';
+      return '🎄 До Нового года: ' + days + ' ' + word;
+    }
+
+    function applyNy(on, notify) {
+      if (on) {
+        document.documentElement.setAttribute('data-ny', 'on');
+      } else {
+        document.documentElement.removeAttribute('data-ny');
+      }
+      els.nyBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      els.nyChip.textContent = on ? nyCountdownText() : '';
+      applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+      if (on) snow.start(); else snow.stop();
+      if (notify) showToast(on ? 'Новогодняя тема включена 🎄' : 'Новогодняя тема выключена');
+    }
+
+    applyNy(document.documentElement.getAttribute('data-ny') === 'on', false);
+
+    els.nyBtn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-ny') !== 'on';
+      safeSet('ui_ny', next ? 'on' : 'off');
+      applyNy(next, true);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && document.documentElement.getAttribute('data-ny') === 'on') {
+        els.nyChip.textContent = nyCountdownText();
+      }
     });
 
     function parseDateKey(str) {
